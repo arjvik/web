@@ -63,7 +63,7 @@ function renderCalendar(root, activities, commutes, asOf) {
   const rangeStart = startOfYear(asOf);
   const calendarStart = startOfWeek(rangeStart);
   const calendarEnd = endOfWeek(asOf);
-  const weekCount = Math.round((calendarEnd - calendarStart) / dayMs / 7) + 1;
+  const weekCount = Math.round((startOfWeek(asOf) - calendarStart) / dayMs / 7) + 1;
   const activityMap = new Map();
   const activityDates = new Set(activities.map((activity) => activity.date));
   const commuteDates = new Set(commutes.map((commute) => commute.date));
@@ -77,8 +77,7 @@ function renderCalendar(root, activities, commutes, asOf) {
 
   grid.innerHTML = "";
   monthRow.innerHTML = "";
-  grid.style.gridTemplateColumns = `repeat(${weekCount}, minmax(0, 1fr))`;
-  monthRow.style.gridTemplateColumns = `repeat(${weekCount}, minmax(0, 1fr))`;
+  root.querySelector(".calendar-shell").style.setProperty("--calendar-weeks", weekCount);
 
   for (let date = new Date(calendarStart); date <= calendarEnd; date = addDays(date, 1)) {
     const currentIso = isoDate(date);
@@ -122,7 +121,7 @@ function renderCalendar(root, activities, commutes, asOf) {
 
     seenMonths.add(monthKey);
     const label = document.createElement("span");
-    const weekIndex = Math.floor((date - calendarStart) / dayMs / 7) + 1;
+    const weekIndex = Math.round((startOfWeek(date) - calendarStart) / dayMs / 7) + 1;
     label.style.gridColumnStart = String(weekIndex);
     label.textContent = new Intl.DateTimeFormat("en-US", { month: "short" }).format(date);
     monthRow.appendChild(label);
@@ -360,11 +359,12 @@ class StravaWidget extends HTMLElement {
         </div>
 
         <div class="activity-layout mt-4">
-          <div>
+          <div class="min-w-0">
             <p class="text-xs font-medium uppercase text-muted">Activity Calendar</p>
-            <div class="mt-3 pb-1">
-              <div class="calendar-shell grid grid-cols-[0.75rem_minmax(0,1fr)] gap-2 sm:grid-cols-[1rem_minmax(0,1fr)] sm:gap-3">
-                <div class="grid grid-rows-7 gap-[0.16rem] pt-5 text-[0.6rem] uppercase text-muted sm:gap-1 sm:text-[0.65rem]">
+            <div class="mt-3 overflow-x-auto pb-1">
+              <div class="calendar-shell">
+                <div data-calendar-months class="calendar-months min-h-3 text-[0.6rem] uppercase text-muted sm:text-[0.65rem]"></div>
+                <div class="calendar-days text-[0.6rem] uppercase text-muted sm:text-[0.65rem]">
                   <span>M</span>
                   <span>T</span>
                   <span>W</span>
@@ -374,10 +374,7 @@ class StravaWidget extends HTMLElement {
                   <span>S</span>
                 </div>
 
-                <div class="min-w-0">
-                  <div data-calendar-months class="calendar-months mb-2 min-h-3 text-[0.6rem] uppercase text-muted sm:text-[0.65rem]"></div>
-                  <div data-calendar-grid class="calendar-grid"></div>
-                </div>
+                <div data-calendar-grid class="calendar-grid"></div>
               </div>
             </div>
 
