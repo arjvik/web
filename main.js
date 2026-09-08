@@ -1,2 +1,2 @@
 import "./components/photo-gallery.js";
-import "./components/strava-widget.js?v=calendar-alignment";
+import "./components/strava-widget.js?v=calendar-fit";

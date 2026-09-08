@@ -62,25 +62,47 @@
         grid-template-columns: repeat(var(--calendar-weeks), minmax(0, 1fr));
       }
 
+      .calendar-frame {
+        container-type: inline-size;
+      }
+
       .calendar-shell {
-        --calendar-cell-size: 1rem;
-        --calendar-gap: 0.25rem;
+        --calendar-gap: clamp(1px, 0.4cqw, 3px);
+        --calendar-label-size: clamp(0.5rem, 2cqw, 0.65rem);
         --calendar-label-width: 1rem;
         --calendar-label-gap: 0.75rem;
         display: grid;
         column-gap: var(--calendar-label-gap);
         row-gap: 0.5rem;
         grid-template-columns: var(--calendar-label-width) minmax(0, 1fr);
-        min-width: calc(
-          var(--calendar-label-width) + var(--calendar-label-gap) +
-          var(--calendar-weeks, 1) * (var(--calendar-cell-size) + var(--calendar-gap)) -
-          var(--calendar-gap)
-        );
+        min-width: 0;
         width: 100%;
       }
 
+      .calendar-months,
+      .calendar-days {
+        font-size: var(--calendar-label-size);
+        line-height: 1;
+      }
+
       .calendar-months {
+        font-size: min(
+          var(--calendar-label-size),
+          calc((100cqw - var(--calendar-label-width) - var(--calendar-label-gap)) / var(--calendar-weeks) * 1.6)
+        );
         grid-column: 2;
+      }
+
+      .calendar-months > span {
+        display: flex;
+        grid-column-end: -1;
+        grid-row: 1;
+        justify-content: flex-end;
+        justify-self: start;
+        max-width: 100%;
+        min-width: 0;
+        white-space: nowrap;
+        width: max-content;
       }
 
       .calendar-days,
@@ -93,10 +115,6 @@
 
       .calendar-days {
         align-items: center;
-        position: sticky;
-        left: 0;
-        background: #fbf8f3;
-        z-index: 1;
       }
 
       .calendar-grid {
@@ -105,9 +123,12 @@
       }
 
       .calendar-cell {
+        align-self: stretch;
         aspect-ratio: 1 / 1;
-        border-radius: 0.125rem;
+        border-radius: clamp(0.5px, 0.2cqw, 2px);
+        min-height: var(--calendar-label-size);
         min-width: 0;
+        width: 100%;
       }
 
       .activity-none {
@@ -278,14 +299,10 @@
         }
 
         .calendar-shell {
-          --calendar-gap: 0.16rem;
           --calendar-label-width: 0.75rem;
           --calendar-label-gap: 0.5rem;
         }
 
-        .calendar-cell {
-          border-radius: 0.1rem;
-        }
       }
 
       @media (min-width: 720px) {
@@ -494,6 +511,6 @@
       integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
       crossorigin=""
     ></script>
-    <script type="module" src="./main.js?v=calendar-alignment"></script>
+    <script type="module" src="./main.js?v=calendar-fit"></script>
   </body>
 </html>

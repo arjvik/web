@@ -361,10 +361,10 @@ class StravaWidget extends HTMLElement {
         <div class="activity-layout mt-4">
           <div class="min-w-0">
             <p class="text-xs font-medium uppercase text-muted">Activity Calendar</p>
-            <div class="mt-3 overflow-x-auto pb-1">
+            <div class="calendar-frame mt-3 pb-1">
               <div class="calendar-shell">
-                <div data-calendar-months class="calendar-months min-h-3 text-[0.6rem] uppercase text-muted sm:text-[0.65rem]"></div>
-                <div class="calendar-days text-[0.6rem] uppercase text-muted sm:text-[0.65rem]">
+                <div data-calendar-months class="calendar-months min-h-3 uppercase text-muted"></div>
+                <div class="calendar-days uppercase text-muted">
                   <span>M</span>
                   <span>T</span>
                   <span>W</span>
