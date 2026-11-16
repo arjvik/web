@@ -383,10 +383,6 @@ class StravaWidget extends HTMLElement {
                 <span class="h-3 w-3 rounded-sm activity-active"></span>
                 Active
               </span>
-              <span class="inline-flex items-center gap-2">
-                <span class="h-3 w-3 rounded-sm activity-commute"></span>
-                Commute
-              </span>
             </div>
           </div>
 
