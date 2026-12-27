@@ -28,6 +28,14 @@ jobs:
         with:
           node-version: 22
 
+      - name: Restore Strava photo cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/strava-photos.json
+          key: strava-photos-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            strava-photos-v1-
+
       - name: Refresh Strava token
         id: strava
         run: node scripts/refresh-strava-token.mjs
@@ -45,6 +53,8 @@ jobs:
         run: node scripts/build-site.mjs
         env:
           STRAVA_ACCESS_TOKEN: ${{ steps.strava.outputs.strava_access_token }}
+          STRAVA_PHOTO_CACHE_PATH: .cache/strava-photos.json
+          STRAVA_PHOTO_CACHE_SEED_URL: https://arjunridesa.bike/activities.json
           COMMUTE_LOG_TOKEN: ${{ secrets.COMMUTE_LOG_TOKEN }}
 
       - name: Configure Pages
