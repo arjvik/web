@@ -54,7 +54,6 @@ jobs:
         env:
           STRAVA_ACCESS_TOKEN: ${{ steps.strava.outputs.strava_access_token }}
           STRAVA_PHOTO_CACHE_PATH: .cache/strava-photos.json
-          STRAVA_PHOTO_CACHE_SEED_URL: https://arjunridesa.bike/activities.json
           COMMUTE_LOG_TOKEN: ${{ secrets.COMMUTE_LOG_TOKEN }}
 
       - name: Configure Pages

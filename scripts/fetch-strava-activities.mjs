@@ -5,12 +5,12 @@ import { fileURLToPath } from "node:url";
 const dayMs = 24 * 60 * 60 * 1000;
 
 export async function fetchStravaActivities({
-  accessToken, outputPath = "activities.json", photoCachePath, photoCacheSeedUrl,
+  accessToken, outputPath = "activities.json", photoCachePath,
 }) {
   const athlete = await fetchAthlete(accessToken);
   const activities = await fetchActivities(accessToken);
   const profileUrl = `https://www.strava.com/athletes/${athlete.id}`;
-  const cache = await readPhotoCache(photoCachePath, photoCacheSeedUrl, profileUrl);
+  const cache = await readPhotoCache(photoCachePath, profileUrl);
   const { enriched, nextCache } = await enrichActivitiesWithPhotos(accessToken, activities, cache);
   const payload = {
     asOf: isoDate(new Date()),
@@ -92,7 +92,7 @@ async function fetchAthlete(accessToken) {
   return response.json();
 }
 
-async function readPhotoCache(cachePath, seedUrl, profileUrl) {
+async function readPhotoCache(cachePath, profileUrl) {
   let payload;
   if (cachePath) {
     try {
@@ -104,17 +104,6 @@ async function readPhotoCache(cachePath, seedUrl, profileUrl) {
     }
   }
 
-  // The previous deployment is public. Never attach the Strava access token.
-  if (!payload && seedUrl) {
-    try {
-      const response = await fetch(seedUrl, { signal: AbortSignal.timeout(10000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      payload = await response.json();
-    } catch (error) {
-      console.warn(`Unable to seed Strava photo cache: ${error.message}`);
-    }
-  }
-
   if (payload?.profileUrl !== profileUrl || !Array.isArray(payload.activities)) {
     return new Map();
   }
@@ -122,8 +111,7 @@ async function readPhotoCache(cachePath, seedUrl, profileUrl) {
   return new Map(payload.activities.flatMap((activity) => {
     if (!activity || typeof activity.id !== "string" || !Array.isArray(activity.photos)) return [];
     const photos = activity.photos.filter((url) => typeof url === "string" && /^https:\/\//i.test(url) && !/["<>\s]/.test(url));
-    // Older deployed JSON lacks a count. Only infer it for entries with photos.
-    const count = activity.photo_count ?? (photos.length || undefined);
+    const count = activity.photo_count;
     if (!Number.isInteger(count) || count < photos.length || photos.length !== activity.photos.length) return [];
     return [[activity.id, { id: activity.id, photo_count: count, photos }]];
   }));

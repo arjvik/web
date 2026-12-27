@@ -27,7 +27,6 @@ if (process.env.STRAVA_ACCESS_TOKEN) {
     accessToken: process.env.STRAVA_ACCESS_TOKEN,
     outputPath: activitiesPath,
     photoCachePath: process.env.STRAVA_PHOTO_CACHE_PATH,
-    photoCacheSeedUrl: process.env.STRAVA_PHOTO_CACHE_SEED_URL,
   });
 } else {
   await cp(path.join(repoRoot, "activities.mock.json"), activitiesPath);

@@ -10,18 +10,14 @@ const activity = (id, total_photo_count = 1) => ({
   name: `Activity ${id}`, type: "Ride", distance: 1000, moving_time: 600,
 });
 
-async function setup(t, activities, responses, { cache, seed } = {}) {
+async function setup(t, activities, responses, { cache, useCache = false } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "strava-test-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const calls = [];
   t.mock.method(console, "warn", () => {});
-  t.mock.method(globalThis, "fetch", async (input, options) => {
+  t.mock.method(globalThis, "fetch", async (input) => {
     const endpoint = new URL(input).pathname;
     calls.push(endpoint);
-    if (endpoint === "/activities.json") {
-      assert.equal(options?.headers?.authorization, undefined);
-      return Response.json(seed);
-    }
     if (endpoint === "/api/v3/athlete") return Response.json({ id: 1 });
     if (endpoint === "/api/v3/athlete/activities") return Response.json(activities);
     const response = responses[endpoint];
@@ -31,12 +27,11 @@ async function setup(t, activities, responses, { cache, seed } = {}) {
       : Response.json(response);
   });
   const outputPath = path.join(dir, "activities.json");
-  const photoCachePath = cache || seed ? path.join(dir, "photos.json") : undefined;
+  const photoCachePath = cache || useCache ? path.join(dir, "photos.json") : undefined;
   if (cache) await writeFile(photoCachePath, JSON.stringify(cache));
   return { calls, photoCachePath, run: async () => {
     await fetchStravaActivities({
       accessToken: "test-token", outputPath, photoCachePath,
-      photoCacheSeedUrl: seed ? "https://example.test/activities.json" : undefined,
     });
     return JSON.parse(await readFile(outputPath, "utf8")).activities;
   }};
@@ -116,14 +111,16 @@ test("restores old URLs and persists new URLs without repeat API calls", async (
   assert.doesNotMatch(await readFile(photoCachePath, "utf8"), /test-token/);
 });
 
-test("cold cache seeds from previous deployment but refreshes changed counts", async (t) => {
+test("refreshes changed media counts and drops removed photos", async (t) => {
   const { calls, run } = await setup(t, [...recentWithoutMedia, activity(1), activity(2, 2), activity(3, 0)], {
     [endpoint(2, "/photos")]: [{ urls: { "600": photo(2) } }, { urls: { "600": photo(4) } }],
-  }, { seed: { profileUrl, activities: [
-    { id: "1", photos: [photo(1)] }, { id: "2", photos: [photo(2)] }, { id: "3", photos: [photo(3)] },
+  }, { cache: { profileUrl, activities: [
+    { id: "1", photo_count: 1, photos: [photo(1)] },
+    { id: "2", photo_count: 1, photos: [photo(2)] },
+    { id: "3", photo_count: 1, photos: [photo(3)] },
   ] } });
   assert.deepEqual((await run()).slice(3).map(a => a.photos), [[photo(1)], [photo(2), photo(4)], []]);
-  assert.deepEqual(calls.slice(2), ["/activities.json", endpoint(2, "/photos")]);
+  assert.deepEqual(calls.slice(2), [endpoint(2, "/photos")]);
 });
 
 test("rate limiting still serves cached photos and retries missing or changed media later", async (t) => {
@@ -160,4 +157,18 @@ test("refreshes exactly the three newest activities and writes the refreshed URL
   calls.length = 0;
   assert.deepEqual((await run()).map(a => a.photos), expected);
   assert.deepEqual(calls.slice(2), [3, 4, 5].map(id => endpoint(id, "/photos")));
+});
+
+test("a missing Actions cache is rebuilt directly from Strava", async (t) => {
+  const { calls, run, photoCachePath } = await setup(t, [...recentWithoutMedia, activity(1)], {
+    [endpoint(1, "/photos")]: [{ urls: { "600": photo(1) } }],
+  }, { useCache: true });
+  assert.deepEqual((await run()).slice(3).map(a => a.photos), [[photo(1)]]);
+  assert.deepEqual(calls, ["/api/v3/athlete", "/api/v3/athlete/activities", endpoint(1, "/photos")]);
+  assert.deepEqual(JSON.parse(await readFile(photoCachePath, "utf8")), {
+    profileUrl, activities: [{ id: "1", photo_count: 1, photos: [photo(1)] }],
+  });
+  calls.length = 0;
+  assert.deepEqual((await run()).slice(3).map(a => a.photos), [[photo(1)]]);
+  assert.deepEqual(calls, ["/api/v3/athlete", "/api/v3/athlete/activities"]);
 });
