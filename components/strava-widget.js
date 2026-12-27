@@ -168,7 +168,7 @@ function calculateMostPopularSport(activities) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "Ride";
 }
 
-function renderSportBreakdown(root, activities, metric, total, activityValue, formatValue) {
+function renderSportBreakdown(root, activities, metric, total, activityValue, formatValue, excludedSports = new Set()) {
   const valuesBySport = new Map();
   activities.forEach((activity) => {
     const sport = sportType(activity);
@@ -197,6 +197,17 @@ function renderSportBreakdown(root, activities, metric, total, activityValue, fo
       amount.className = "shrink-0 text-sm font-medium tabular-nums";
       amount.textContent = formatValue(value);
 
+      if (excludedSports.has(sport)) {
+        row.classList.add("text-muted");
+        label.classList.add("line-through");
+        amount.classList.add("line-through");
+        row.title = "Excluded from total";
+        const note = document.createElement("span");
+        note.className = "sr-only";
+        note.textContent = " (excluded from total)";
+        label.append(note);
+      }
+
       row.append(label, amount);
       list.appendChild(row);
     });
@@ -216,7 +227,9 @@ function renderSportBreakdown(root, activities, metric, total, activityValue, fo
 function renderYearSummary(root, activities, asOf) {
   const yearActivities = currentYearActivities(activities, asOf);
   const totalMiles = yearActivities.reduce((total, activity) => total + activity.distance_km * 0.621371, 0);
-  const totalElevationFeet = yearActivities.reduce((total, activity) => total + (activity.elevation_m ?? 0), 0) / 0.3048;
+  const excludedElevationSports = new Set(["AlpineSki"]);
+  const totalElevationFeet = yearActivities.reduce((total, activity) =>
+    excludedElevationSports.has(sportType(activity)) ? total : total + (activity.elevation_m ?? 0), 0) / 0.3048;
   const weekStreak = calculateWeekStreak(yearActivities, asOf);
   const mostPopularSport = calculateMostPopularSport(yearActivities);
 
@@ -225,7 +238,7 @@ function renderYearSummary(root, activities, asOf) {
   root.querySelector("[data-total-miles]").textContent = formatMiles(totalMiles);
   renderSportBreakdown(root, yearActivities, "mileage", totalMiles, (activity) => activity.distance_km * 0.621371, formatMiles);
   root.querySelector("[data-total-elevation]").textContent = formatFeet(totalElevationFeet);
-  renderSportBreakdown(root, yearActivities, "elevation", totalElevationFeet, (activity) => (activity.elevation_m ?? 0) / 0.3048, formatFeet);
+  renderSportBreakdown(root, yearActivities, "elevation", totalElevationFeet, (activity) => (activity.elevation_m ?? 0) / 0.3048, formatFeet, excludedElevationSports);
   root.querySelector("[data-week-streak]").textContent = `${weekStreak} week${weekStreak === 1 ? "" : "s"}`;
   root.querySelector("[data-popular-sport]").innerHTML = `
     <span class="inline-flex items-center gap-2">
