@@ -168,6 +168,50 @@ function calculateMostPopularSport(activities) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "Ride";
 }
 
+function renderMileageBreakdown(root, activities, totalMiles) {
+  const milesBySport = new Map();
+  activities.forEach((activity) => {
+    const sport = sportType(activity);
+    milesBySport.set(sport, (milesBySport.get(sport) ?? 0) + activity.distance_km * 0.621371);
+  });
+
+  root.querySelector("[data-mileage-total]").textContent = `${totalMiles.toFixed(1)} mi`;
+  const list = root.querySelector("[data-mileage-breakdown]");
+  list.replaceChildren();
+
+  [...milesBySport.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .forEach(([sport, miles]) => {
+      const row = document.createElement("li");
+      row.className = "flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0";
+
+      const label = document.createElement("span");
+      label.className = "flex min-w-0 items-center gap-2 text-sm";
+      const icon = document.createElement("i");
+      icon.dataset.lucide = activityIcon(sport);
+      icon.className = "h-4 w-4 shrink-0 text-accent";
+      label.append(icon, sportLabel(sport));
+
+      const distance = document.createElement("span");
+      distance.className = "shrink-0 text-sm font-medium tabular-nums";
+      distance.textContent = `${miles.toFixed(1)} mi`;
+
+      row.append(label, distance);
+      list.appendChild(row);
+    });
+
+  if (!milesBySport.size) {
+    const empty = document.createElement("li");
+    empty.className = "py-3 text-sm text-muted";
+    empty.textContent = "No activities recorded this year.";
+    list.appendChild(empty);
+  }
+
+  const button = root.querySelector("[data-open-mileage]");
+  button.setAttribute("aria-label", `View breakdown of ${totalMiles.toFixed(1)} total miles by sport`);
+  button.disabled = false;
+}
+
 function renderYearSummary(root, activities, asOf) {
   const yearActivities = currentYearActivities(activities, asOf);
   const totalMiles = yearActivities.reduce((total, activity) => total + activity.distance_km * 0.621371, 0);
@@ -176,6 +220,7 @@ function renderYearSummary(root, activities, asOf) {
   const mostPopularSport = calculateMostPopularSport(yearActivities);
 
   root.querySelector("[data-total-miles]").textContent = `${totalMiles.toFixed(1)} mi`;
+  renderMileageBreakdown(root, yearActivities, totalMiles);
   root.querySelector("[data-total-elevation]").textContent = `${Math.round(totalElevationFeet).toLocaleString("en-US")} ft`;
   root.querySelector("[data-week-streak]").textContent = `${weekStreak} week${weekStreak === 1 ? "" : "s"}`;
   root.querySelector("[data-popular-sport]").innerHTML = `
@@ -405,7 +450,19 @@ class StravaWidget extends HTMLElement {
             <dl class="mt-3 space-y-5">
               <div>
                 <dt class="text-xs text-muted">Total miles across all sports</dt>
-                <dd data-total-miles class="mt-1 font-serif text-2xl">--</dd>
+                <dd class="mt-1 font-serif text-2xl">
+                  <button
+                    type="button"
+                    data-open-mileage
+                    aria-haspopup="dialog"
+                    aria-label="View total miles by sport"
+                    class="inline-flex items-center gap-2 text-left transition enabled:hover:text-accent disabled:cursor-default"
+                    disabled
+                  >
+                    <span data-total-miles>--</span>
+                    <i data-lucide="chevron-down" class="h-4 w-4 text-accent" aria-hidden="true"></i>
+                  </button>
+                </dd>
               </div>
               <div>
                 <dt class="text-xs text-muted">Total elevation gain</dt>
@@ -427,6 +484,27 @@ class StravaWidget extends HTMLElement {
           class="pointer-events-none fixed z-20 hidden max-h-[calc(100svh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-72 overflow-y-auto rounded-md border border-line bg-[#fffaf4] p-4 shadow-soft"
         ></div>
       </section>
+      <dialog
+        data-mileage-dialog
+        aria-labelledby="mileage-dialog-title"
+        class="m-auto max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-md border border-line bg-[#fffaf4] p-5 text-ink shadow-soft backdrop:bg-ink/40"
+      >
+        <div class="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h3 id="mileage-dialog-title" class="text-xs font-medium uppercase text-muted">Year-to-date miles by sport</h3>
+            <p data-mileage-total class="mt-1 font-serif text-2xl"></p>
+          </div>
+          <button
+            type="button"
+            data-close-mileage
+            aria-label="Close mileage breakdown"
+            class="text-muted transition hover:text-ink"
+          >
+            <i data-lucide="x" class="h-5 w-5"></i>
+          </button>
+        </div>
+        <ul data-mileage-breakdown class="border-t border-line"></ul>
+      </dialog>
       <div
         data-photo-lightbox
         class="fixed inset-0 z-40 hidden items-center justify-center bg-ink/95 p-3 sm:p-4"
@@ -470,6 +548,7 @@ class StravaWidget extends HTMLElement {
     this.loadActivities();
     this.bindTooltipEvents();
     this.bindLightboxEvents();
+    this.bindMileageEvents();
     lucide.createIcons();
   }
 
@@ -679,6 +758,26 @@ class StravaWidget extends HTMLElement {
   clearTooltipMaps() {
     this.tooltipMaps?.forEach((map) => map.remove());
     this.tooltipMaps = [];
+  }
+
+  bindMileageEvents() {
+    const dialog = this.querySelector("[data-mileage-dialog]");
+    this.querySelector("[data-open-mileage]").addEventListener("click", () => {
+      this.hideTooltip();
+      dialog.showModal();
+    });
+    this.querySelector("[data-close-mileage]").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (event) => {
+      if (event.target !== dialog) {
+        return;
+      }
+
+      const rect = dialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) {
+        dialog.close();
+      }
+    });
   }
 
   bindLightboxEvents() {
