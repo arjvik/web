@@ -159,10 +159,12 @@ function calculateMostPopularSport(activities) {
 function renderYearSummary(root, activities, asOf) {
   const yearActivities = currentYearActivities(activities, asOf);
   const totalMiles = yearActivities.reduce((total, activity) => total + activity.distance_km * 0.621371, 0);
+  const totalElevationFeet = yearActivities.reduce((total, activity) => total + (activity.elevation_m ?? 0), 0) / 0.3048;
   const weekStreak = calculateWeekStreak(yearActivities, asOf);
   const mostPopularSport = calculateMostPopularSport(yearActivities);
 
   root.querySelector("[data-total-miles]").textContent = `${totalMiles.toFixed(1)} mi`;
+  root.querySelector("[data-total-elevation]").textContent = `${Math.round(totalElevationFeet).toLocaleString("en-US")} ft`;
   root.querySelector("[data-week-streak]").textContent = `${weekStreak} week${weekStreak === 1 ? "" : "s"}`;
   root.querySelector("[data-popular-sport]").innerHTML = `
     <span class="inline-flex items-center gap-2">
@@ -392,6 +394,10 @@ class StravaWidget extends HTMLElement {
               <div>
                 <dt class="text-xs text-muted">Total miles across all sports</dt>
                 <dd data-total-miles class="mt-1 font-serif text-2xl">--</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted">Total elevation gain</dt>
+                <dd data-total-elevation class="mt-1 font-serif text-2xl">--</dd>
               </div>
               <div>
                 <dt class="text-xs text-muted">Week streak</dt>
