@@ -12,14 +12,26 @@ import {
 } from "./strava-utils.js";
 
 const sportMeta = {
+  AlpineSki: { icon: "cable-car", label: "Alpine skiing" },
+  BackcountrySki: { icon: "cable-car", label: "Backcountry skiing" },
+  EBikeRide: { icon: "bike", label: "E-bike riding" },
   Hike: { icon: "mountain", label: "Hiking" },
+  Kayaking: { icon: "kayak", label: "Kayaking" },
+  MountainBikeRide: { icon: "bike", label: "Mountain biking" },
   Ride: { icon: "bike", label: "Cycling" },
-  Run: { icon: "footprints", label: "Running" },
+  RockClimbing: { icon: "mountain", label: "Rock climbing" },
+  Run: { icon: "sport-shoe", label: "Running" },
+  Snowboard: { icon: "cable-car", label: "Snowboarding" },
+  Soccer: { icon: "football", label: "Soccer" },
   Swim: { icon: "waves", label: "Swimming" },
+  TableTennis: { icon: "table-tennis", label: "Table tennis" },
+  Tennis: { icon: "tennis-ball", label: "Tennis" },
+  TrailRun: { icon: "sport-shoe", label: "Trail running" },
   VirtualRide: { icon: "bike", label: "Cycling" },
-  VirtualRun: { icon: "footprints", label: "Running" },
+  VirtualRun: { icon: "sport-shoe", label: "Running" },
   Walk: { icon: "footprints", label: "Walking" },
   WeightTraining: { icon: "dumbbell", label: "Strength" },
+  Workout: { icon: "dumbbell", label: "Workout" },
 };
 
 function normalizedSport(type) {
