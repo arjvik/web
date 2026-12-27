@@ -168,20 +168,21 @@ function calculateMostPopularSport(activities) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "Ride";
 }
 
-function renderMileageBreakdown(root, activities, totalMiles) {
-  const milesBySport = new Map();
+function renderSportBreakdown(root, activities, metric, total, activityValue, formatValue) {
+  const valuesBySport = new Map();
   activities.forEach((activity) => {
     const sport = sportType(activity);
-    milesBySport.set(sport, (milesBySport.get(sport) ?? 0) + activity.distance_km * 0.621371);
+    valuesBySport.set(sport, (valuesBySport.get(sport) ?? 0) + activityValue(activity));
   });
 
-  root.querySelector("[data-mileage-total]").textContent = `${totalMiles.toFixed(1)} mi`;
-  const list = root.querySelector("[data-mileage-breakdown]");
+  root.querySelector(`[data-${metric}-total]`).textContent = formatValue(total);
+  const list = root.querySelector(`[data-${metric}-breakdown]`);
   list.replaceChildren();
 
-  [...milesBySport.entries()]
+  const entries = [...valuesBySport.entries()].filter(([, value]) => formatValue(value) !== formatValue(0));
+  entries
     .sort((a, b) => b[1] - a[1])
-    .forEach(([sport, miles]) => {
+    .forEach(([sport, value]) => {
       const row = document.createElement("li");
       row.className = "flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0";
 
@@ -192,23 +193,23 @@ function renderMileageBreakdown(root, activities, totalMiles) {
       icon.className = "h-4 w-4 shrink-0 text-accent";
       label.append(icon, sportLabel(sport));
 
-      const distance = document.createElement("span");
-      distance.className = "shrink-0 text-sm font-medium tabular-nums";
-      distance.textContent = `${miles.toFixed(1)} mi`;
+      const amount = document.createElement("span");
+      amount.className = "shrink-0 text-sm font-medium tabular-nums";
+      amount.textContent = formatValue(value);
 
-      row.append(label, distance);
+      row.append(label, amount);
       list.appendChild(row);
     });
 
-  if (!milesBySport.size) {
+  if (!entries.length) {
     const empty = document.createElement("li");
     empty.className = "py-3 text-sm text-muted";
-    empty.textContent = "No activities recorded this year.";
+    empty.textContent = "No recorded totals for this year.";
     list.appendChild(empty);
   }
 
-  const button = root.querySelector("[data-open-mileage]");
-  button.setAttribute("aria-label", `View breakdown of ${totalMiles.toFixed(1)} total miles by sport`);
+  const button = root.querySelector(`[data-open-${metric}]`);
+  button.setAttribute("aria-label", `View breakdown of ${formatValue(total)} by sport`);
   button.disabled = false;
 }
 
@@ -219,9 +220,12 @@ function renderYearSummary(root, activities, asOf) {
   const weekStreak = calculateWeekStreak(yearActivities, asOf);
   const mostPopularSport = calculateMostPopularSport(yearActivities);
 
-  root.querySelector("[data-total-miles]").textContent = `${totalMiles.toFixed(1)} mi`;
-  renderMileageBreakdown(root, yearActivities, totalMiles);
-  root.querySelector("[data-total-elevation]").textContent = `${Math.round(totalElevationFeet).toLocaleString("en-US")} ft`;
+  const formatMiles = (miles) => `${miles.toFixed(1)} mi`;
+  const formatFeet = (feet) => `${Math.round(feet).toLocaleString("en-US")} ft`;
+  root.querySelector("[data-total-miles]").textContent = formatMiles(totalMiles);
+  renderSportBreakdown(root, yearActivities, "mileage", totalMiles, (activity) => activity.distance_km * 0.621371, formatMiles);
+  root.querySelector("[data-total-elevation]").textContent = formatFeet(totalElevationFeet);
+  renderSportBreakdown(root, yearActivities, "elevation", totalElevationFeet, (activity) => (activity.elevation_m ?? 0) / 0.3048, formatFeet);
   root.querySelector("[data-week-streak]").textContent = `${weekStreak} week${weekStreak === 1 ? "" : "s"}`;
   root.querySelector("[data-popular-sport]").innerHTML = `
     <span class="inline-flex items-center gap-2">
@@ -466,7 +470,19 @@ class StravaWidget extends HTMLElement {
               </div>
               <div>
                 <dt class="text-xs text-muted">Total elevation gain</dt>
-                <dd data-total-elevation class="mt-1 font-serif text-2xl">--</dd>
+                <dd class="mt-1 font-serif text-2xl">
+                  <button
+                    type="button"
+                    data-open-elevation
+                    aria-haspopup="dialog"
+                    aria-label="View total elevation gain by sport"
+                    class="inline-flex items-center gap-2 text-left transition enabled:hover:text-accent disabled:cursor-default"
+                    disabled
+                  >
+                    <span data-total-elevation>--</span>
+                    <i data-lucide="chevron-down" class="h-4 w-4 text-accent" aria-hidden="true"></i>
+                  </button>
+                </dd>
               </div>
               <div>
                 <dt class="text-xs text-muted">Week streak</dt>
@@ -504,6 +520,27 @@ class StravaWidget extends HTMLElement {
           </button>
         </div>
         <ul data-mileage-breakdown class="border-t border-line"></ul>
+      </dialog>
+      <dialog
+        data-elevation-dialog
+        aria-labelledby="elevation-dialog-title"
+        class="m-auto max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-md border border-line bg-[#fffaf4] p-5 text-ink shadow-soft backdrop:bg-ink/40"
+      >
+        <div class="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h3 id="elevation-dialog-title" class="text-xs font-medium uppercase text-muted">Year-to-date elevation gain by sport</h3>
+            <p data-elevation-total class="mt-1 font-serif text-2xl"></p>
+          </div>
+          <button
+            type="button"
+            data-close-elevation
+            aria-label="Close elevation breakdown"
+            class="text-muted transition hover:text-ink"
+          >
+            <i data-lucide="x" class="h-5 w-5"></i>
+          </button>
+        </div>
+        <ul data-elevation-breakdown class="border-t border-line"></ul>
       </dialog>
       <div
         data-photo-lightbox
@@ -548,7 +585,8 @@ class StravaWidget extends HTMLElement {
     this.loadActivities();
     this.bindTooltipEvents();
     this.bindLightboxEvents();
-    this.bindMileageEvents();
+    this.bindSportBreakdownEvents("mileage");
+    this.bindSportBreakdownEvents("elevation");
     lucide.createIcons();
   }
 
@@ -760,13 +798,13 @@ class StravaWidget extends HTMLElement {
     this.tooltipMaps = [];
   }
 
-  bindMileageEvents() {
-    const dialog = this.querySelector("[data-mileage-dialog]");
-    this.querySelector("[data-open-mileage]").addEventListener("click", () => {
+  bindSportBreakdownEvents(metric) {
+    const dialog = this.querySelector(`[data-${metric}-dialog]`);
+    this.querySelector(`[data-open-${metric}]`).addEventListener("click", () => {
       this.hideTooltip();
       dialog.showModal();
     });
-    this.querySelector("[data-close-mileage]").addEventListener("click", () => dialog.close());
+    this.querySelector(`[data-close-${metric}]`).addEventListener("click", () => dialog.close());
     dialog.addEventListener("click", (event) => {
       if (event.target !== dialog) {
         return;
