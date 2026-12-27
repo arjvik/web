@@ -226,17 +226,12 @@ function normalizeActivity(activity) {
     type: activity.type,
     sport: activity.sport_type ?? activity.type,
     category: activity.commute ? "commute" : "training",
-    distance_km: round(activity.distance / 1000, 1),
+    distance_km: activity.distance / 1000,
     moving_time_min: Math.round(activity.moving_time / 60),
-    elevation_m: Math.round(activity.total_elevation_gain ?? 0),
+    elevation_m: activity.total_elevation_gain ?? 0,
     photos: Array.isArray(activity.photos) ? activity.photos : [],
     map_polyline: activity.map?.summary_polyline ?? activity.map?.polyline ?? "",
   };
-}
-
-function round(value, digits) {
-  const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
