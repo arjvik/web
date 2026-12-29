@@ -105,7 +105,7 @@ function normalizeCommute(timestamp, currentYear, cutoff) {
 
   const date = formatLocalDate(instant);
   const year = Number(date.slice(0, 4));
-  if (year !== currentYear) {
+  if (year < 2026 || year > currentYear) {
     return null;
   }
 
