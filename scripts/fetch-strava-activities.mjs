@@ -2,7 +2,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const dayMs = 24 * 60 * 60 * 1000;
+// Include the earliest local January 1, even in UTC+14.
+const archiveStart = Date.parse("2026-01-01T00:00:00+14:00") / 1000 - 1;
 
 export async function fetchStravaActivities({
   accessToken, outputPath = "activities.json", photoCachePath,
@@ -45,12 +46,11 @@ function isoDate(date) {
 }
 
 async function fetchActivities(accessToken) {
-  const after = Math.floor((Date.now() - 365 * dayMs) / 1000);
   const allActivities = [];
 
   for (let page = 1; ; page += 1) {
     const url = new URL("https://www.strava.com/api/v3/athlete/activities");
-    url.searchParams.set("after", String(after));
+    url.searchParams.set("after", String(archiveStart));
     url.searchParams.set("page", String(page));
     url.searchParams.set("per_page", "200");
 
@@ -70,7 +70,7 @@ async function fetchActivities(accessToken) {
     }
 
     const pageActivities = await response.json();
-    allActivities.push(...pageActivities);
+    allActivities.push(...pageActivities.filter((activity) => activity.start_date_local >= "2026-01-01"));
 
     if (pageActivities.length < 200) {
       return allActivities;
