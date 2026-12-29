@@ -224,12 +224,20 @@ function renderSportBreakdown(root, activities, metric, total, activityValue, fo
   button.disabled = false;
 }
 
+const excludedElevationActivityIds = new Set([
+  "17969305557", // Kayak to the Mokes! — spurious elevation gain
+]);
+
+function elevationMeters(activity) {
+  return excludedElevationActivityIds.has(String(activity.id)) ? 0 : (activity.elevation_m ?? 0);
+}
+
 function renderYearSummary(root, activities, asOf) {
   const yearActivities = currentYearActivities(activities, asOf);
   const totalMiles = yearActivities.reduce((total, activity) => total + activity.distance_km * 0.621371, 0);
   const excludedElevationSports = new Set(["AlpineSki"]);
   const totalElevationFeet = yearActivities.reduce((total, activity) =>
-    excludedElevationSports.has(sportType(activity)) ? total : total + (activity.elevation_m ?? 0), 0) / 0.3048;
+    excludedElevationSports.has(sportType(activity)) ? total : total + elevationMeters(activity), 0) / 0.3048;
   const weekStreak = calculateWeekStreak(yearActivities, asOf);
   const mostPopularSport = calculateMostPopularSport(yearActivities);
 
@@ -238,7 +246,7 @@ function renderYearSummary(root, activities, asOf) {
   root.querySelector("[data-total-miles]").textContent = formatMiles(totalMiles);
   renderSportBreakdown(root, yearActivities, "mileage", totalMiles, (activity) => activity.distance_km * 0.621371, formatMiles);
   root.querySelector("[data-total-elevation]").textContent = formatFeet(totalElevationFeet);
-  renderSportBreakdown(root, yearActivities, "elevation", totalElevationFeet, (activity) => (activity.elevation_m ?? 0) / 0.3048, formatFeet, excludedElevationSports);
+  renderSportBreakdown(root, yearActivities, "elevation", totalElevationFeet, (activity) => elevationMeters(activity) / 0.3048, formatFeet, excludedElevationSports);
   root.querySelector("[data-week-streak]").textContent = `${weekStreak} week${weekStreak === 1 ? "" : "s"}`;
   root.querySelector("[data-popular-sport]").innerHTML = `
     <span class="inline-flex items-center gap-2">
