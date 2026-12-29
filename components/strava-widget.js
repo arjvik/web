@@ -56,7 +56,7 @@ function sportLabel(type) {
   return sportMeta[normalizedSport(type)]?.label ?? type ?? "Activity";
 }
 
-function calendarState(date, dayActivities, activityDates, commuteDates) {
+function calendarState(date, dayActivities, activityMap, commuteDates) {
   if (commuteDates.has(isoDate(date))) {
     return "commute";
   }
@@ -66,26 +66,19 @@ function calendarState(date, dayActivities, activityDates, commuteDates) {
   }
 
   const previousDay = isoDate(addDays(date, -1));
-  return activityDates.has(previousDay) ? "recovery" : "none";
+  return activityMap.has(previousDay) ? "recovery" : "none";
 }
 
-function renderCalendar(root, activities, commutes, asOf) {
+function renderCalendar(root, commutes, asOf) {
   const grid = root.querySelector("[data-calendar-grid]");
   const monthRow = root.querySelector("[data-calendar-months]");
   const rangeStart = startOfYear(asOf);
   const calendarStart = startOfWeek(rangeStart);
-  const calendarEnd = endOfWeek(asOf);
-  const weekCount = Math.round((startOfWeek(asOf) - calendarStart) / dayMs / 7) + 1;
-  const activityMap = new Map();
-  const activityDates = new Set(activities.map((activity) => activity.date));
+  const yearEnd = new Date(asOf.getFullYear(), 11, 31, 12);
+  const calendarEnd = endOfWeek(yearEnd);
+  const weekCount = Math.round((startOfWeek(yearEnd) - calendarStart) / dayMs / 7) + 1;
+  const activityMap = root.activitiesByDate;
   const commuteDates = new Set(commutes.map((commute) => commute.date));
-
-  activities.forEach((activity) => {
-    if (!activityMap.has(activity.date)) {
-      activityMap.set(activity.date, []);
-    }
-    activityMap.get(activity.date).push(activity);
-  });
 
   grid.innerHTML = "";
   monthRow.innerHTML = "";
@@ -97,11 +90,11 @@ function renderCalendar(root, activities, commutes, asOf) {
     const inRange = date >= rangeStart && date <= asOf;
     const dayActivities = inRange ? activityMap.get(currentIso) ?? [] : [];
     const hasCommute = inRange && commuteDates.has(currentIso);
-    const state = calendarState(date, dayActivities, activityDates, commuteDates);
+    const state = calendarState(date, dayActivities, activityMap, commuteDates);
 
-    cell.className = `calendar-cell ${inRange ? `activity-${state}` : "calendar-outside"} ${
-      dayActivities.length ? "cursor-pointer" : ""
-    }`;
+    const blank = date > asOf && date <= yearEnd ? "bg-[#f3eee7]" : "calendar-outside";
+    cell.classList.add("calendar-cell", inRange ? `activity-${state}` : blank);
+    if (dayActivities.length) cell.classList.add("cursor-pointer");
     cell.dataset.date = currentIso;
     cell.dataset.hasActivity = String(dayActivities.length > 0);
     cell.dataset.hasCommute = String(hasCommute);
@@ -125,7 +118,7 @@ function renderCalendar(root, activities, commutes, asOf) {
   }
 
   const seenMonths = new Set();
-  for (let date = new Date(rangeStart); date <= asOf; date = addDays(date, 1)) {
+  for (let date = new Date(rangeStart); date <= yearEnd; date = addDays(date, 1)) {
     const monthKey = `${date.getFullYear()}-${date.getMonth()}`;
     if (seenMonths.has(monthKey)) {
       continue;
@@ -138,10 +131,6 @@ function renderCalendar(root, activities, commutes, asOf) {
     label.textContent = new Intl.DateTimeFormat("en-US", { month: "short" }).format(date);
     monthRow.appendChild(label);
   }
-}
-
-function currentYearActivities(activities, asOf) {
-  return activities.filter((activity) => localDate(activity.date).getFullYear() === asOf.getFullYear());
 }
 
 function calculateWeekStreak(activities, asOf) {
@@ -158,6 +147,17 @@ function calculateWeekStreak(activities, asOf) {
   return streak;
 }
 
+function longestWeekStreak(activities) {
+  const weeks = new Set(activities.map(({ date }) => isoDate(startOfWeek(localDate(date)))));
+  let longest = 0;
+  let streak = 0;
+  for (const week of [...weeks].sort()) {
+    streak = weeks.has(isoDate(addDays(localDate(week), -7))) ? streak + 1 : 1;
+    longest = Math.max(longest, streak);
+  }
+  return longest;
+}
+
 function calculateMostPopularSport(activities) {
   const counts = activities.reduce((totals, activity) => {
     const type = sportType(activity);
@@ -165,7 +165,7 @@ function calculateMostPopularSport(activities) {
     return totals;
   }, new Map());
 
-  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "Ride";
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
 function renderSportBreakdown(root, activities, metric, total, activityValue, formatValue, excludedSports = new Set()) {
@@ -232,13 +232,12 @@ function elevationMeters(activity) {
   return excludedElevationActivityIds.has(String(activity.id)) ? 0 : (activity.elevation_m ?? 0);
 }
 
-function renderYearSummary(root, activities, asOf) {
-  const yearActivities = currentYearActivities(activities, asOf);
+function renderYearSummary(root, yearActivities, asOf, current) {
   const totalMiles = yearActivities.reduce((total, activity) => total + activity.distance_km * 0.621371, 0);
   const excludedElevationSports = new Set(["AlpineSki"]);
   const totalElevationFeet = yearActivities.reduce((total, activity) =>
     excludedElevationSports.has(sportType(activity)) ? total : total + elevationMeters(activity), 0) / 0.3048;
-  const weekStreak = calculateWeekStreak(yearActivities, asOf);
+  const weekStreak = current ? calculateWeekStreak(yearActivities, asOf) : longestWeekStreak(yearActivities);
   const mostPopularSport = calculateMostPopularSport(yearActivities);
 
   const formatMiles = (miles) => `${miles.toFixed(1)} mi`;
@@ -248,12 +247,12 @@ function renderYearSummary(root, activities, asOf) {
   root.querySelector("[data-total-elevation]").textContent = formatFeet(totalElevationFeet);
   renderSportBreakdown(root, yearActivities, "elevation", totalElevationFeet, (activity) => elevationMeters(activity) / 0.3048, formatFeet, excludedElevationSports);
   root.querySelector("[data-week-streak]").textContent = `${weekStreak} week${weekStreak === 1 ? "" : "s"}`;
-  root.querySelector("[data-popular-sport]").innerHTML = `
+  root.querySelector("[data-popular-sport]").innerHTML = mostPopularSport ? `
     <span class="inline-flex items-center gap-2">
       <i data-lucide="${activityIcon(mostPopularSport)}" class="h-4 w-4 text-accent"></i>
       ${sportLabel(mostPopularSport)}
     </span>
-  `;
+  ` : "—";
 }
 
 function activityPhotos(activity) {
@@ -412,13 +411,55 @@ function renderStravaLinks(root, url) {
   });
 }
 
-function renderActivityError(root) {
-  root.querySelector("[data-calendar-grid]").innerHTML =
-    '<p class="col-span-full text-sm text-muted">Activity data could not be loaded.</p>';
+class StravaWidget extends HTMLElement {
+  async connectedCallback() {
+    this.textContent = "Loading activities…";
+    try {
+      const [data, commuteData] = await Promise.all([
+        this.fetchJsonWithFallback("./activities.json", "./activities.mock.json"),
+        this.fetchJsonWithFallback("./commutes.json", "./commutes.mock.json", { optional: true }),
+      ]);
+      const asOf = localDate(data.asOf);
+      const currentYear = asOf.getFullYear();
+      const years = document.createDocumentFragment();
+      for (let year = currentYear; year >= 2026; year--) {
+        const card = document.createElement("strava-year");
+        const current = year === currentYear;
+        const end = current ? asOf : new Date(year, 11, 31, 12);
+        card.className = current ? "block" : "mt-6 block";
+        card.render(end, current, data.activities.filter(({ date }) => date.startsWith(`${year}-`)),
+          commuteData?.commutes ?? [], data.profileUrl);
+        years.append(card);
+      }
+      this.replaceChildren(years);
+      lucide.createIcons();
+    } catch (error) {
+      console.error("Unable to load activities", error);
+      this.textContent = "Activity data could not be loaded.";
+    }
+  }
+
+  async fetchJsonWithFallback(primaryUrl, fallbackUrl, { optional = false } = {}) {
+    let response = await fetch(primaryUrl);
+    if (response.status === 404) {
+      response = await fetch(fallbackUrl);
+    }
+
+    if (!response.ok) {
+      if (optional) {
+        return null;
+      }
+
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    return response.json();
+  }
 }
 
-class StravaWidget extends HTMLElement {
-  connectedCallback() {
+class StravaYear extends HTMLElement {
+  render(asOf, current, activities, commutes, profileUrl) {
+    const year = asOf.getFullYear();
     this.innerHTML = `
       <section class="relative rounded-md border border-line bg-[#fbf8f3] px-4 py-4 shadow-soft sm:rounded-lg sm:px-6">
         <div class="flex items-center justify-between gap-3 border-b border-line pb-3 sm:gap-4">
@@ -427,7 +468,7 @@ class StravaWidget extends HTMLElement {
               <i data-lucide="mountain" class="h-4 w-4"></i>
             </span>
             <h2 class="min-w-0 truncate font-serif text-base font-medium min-[380px]:text-lg sm:text-[1.35rem]">
-              Activity (Strava)
+              ${year} Activity
             </h2>
           </div>
 
@@ -471,8 +512,8 @@ class StravaWidget extends HTMLElement {
           </div>
 
           <div>
-            <p class="text-xs font-medium uppercase text-muted">Year To Date</p>
-            <dl class="mt-3 space-y-5">
+            <p class="text-xs font-medium uppercase text-muted">${current ? "Year to date" : "Full year"}</p>
+            <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-5 min-[720px]:grid-cols-1">
               <div>
                 <dt class="text-xs text-muted">Total miles across all sports</dt>
                 <dd class="mt-1 font-serif text-2xl">
@@ -506,7 +547,7 @@ class StravaWidget extends HTMLElement {
                 </dd>
               </div>
               <div>
-                <dt class="text-xs text-muted">Week streak</dt>
+                <dt class="text-xs text-muted">${current ? "Week streak" : "Longest week streak"}</dt>
                 <dd data-week-streak class="mt-1 font-serif text-2xl">--</dd>
               </div>
               <div>
@@ -523,12 +564,12 @@ class StravaWidget extends HTMLElement {
       </section>
       <dialog
         data-mileage-dialog
-        aria-labelledby="mileage-dialog-title"
+        aria-labelledby="mileage-dialog-title-${year}"
         class="m-auto max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-md border border-line bg-[#fffaf4] p-5 text-ink shadow-soft backdrop:bg-ink/40"
       >
         <div class="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h3 id="mileage-dialog-title" class="text-xs font-medium uppercase text-muted">Year-to-date miles by sport</h3>
+            <h3 id="mileage-dialog-title-${year}" class="text-xs font-medium uppercase text-muted">${year} miles by sport</h3>
             <p data-mileage-total class="mt-1 font-serif text-2xl"></p>
           </div>
           <button
@@ -544,12 +585,12 @@ class StravaWidget extends HTMLElement {
       </dialog>
       <dialog
         data-elevation-dialog
-        aria-labelledby="elevation-dialog-title"
+        aria-labelledby="elevation-dialog-title-${year}"
         class="m-auto max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-md border border-line bg-[#fffaf4] p-5 text-ink shadow-soft backdrop:bg-ink/40"
       >
         <div class="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h3 id="elevation-dialog-title" class="text-xs font-medium uppercase text-muted">Year-to-date elevation gain by sport</h3>
+            <h3 id="elevation-dialog-title-${year}" class="text-xs font-medium uppercase text-muted">${year} elevation gain by sport</h3>
             <p data-elevation-total class="mt-1 font-serif text-2xl"></p>
           </div>
           <button
@@ -603,56 +644,20 @@ class StravaWidget extends HTMLElement {
       </div>
     `;
 
-    this.loadActivities();
+    this.activitiesByDate = new Map();
+    for (const activity of activities) {
+      if (!this.activitiesByDate.has(activity.date)) {
+        this.activitiesByDate.set(activity.date, []);
+      }
+      this.activitiesByDate.get(activity.date).push(activity);
+    }
+    renderStravaLinks(this, profileUrl);
+    renderCalendar(this, commutes, asOf);
+    renderYearSummary(this, activities, asOf, current);
     this.bindTooltipEvents();
     this.bindLightboxEvents();
     this.bindSportBreakdownEvents("mileage");
     this.bindSportBreakdownEvents("elevation");
-    lucide.createIcons();
-  }
-
-  async loadActivities() {
-    try {
-      const [data, commuteData] = await Promise.all([
-        this.fetchJsonWithFallback("./activities.json", "./activities.mock.json"),
-        this.fetchJsonWithFallback("./commutes.json", "./commutes.mock.json", { optional: true }),
-      ]);
-      const asOf = localDate(data.asOf);
-      const commutes = commuteData?.commutes ?? [];
-      this.activities = data.activities;
-      this.commutes = commutes;
-      this.activitiesByDate = new Map();
-      data.activities.forEach((activity) => {
-        if (!this.activitiesByDate.has(activity.date)) {
-          this.activitiesByDate.set(activity.date, []);
-        }
-        this.activitiesByDate.get(activity.date).push(activity);
-      });
-      renderStravaLinks(this, data.profileUrl);
-      renderCalendar(this, data.activities, commutes, asOf);
-      renderYearSummary(this, data.activities, asOf);
-      lucide.createIcons();
-    } catch (error) {
-      console.error("Unable to load activities", error);
-      renderActivityError(this);
-    }
-  }
-
-  async fetchJsonWithFallback(primaryUrl, fallbackUrl, { optional = false } = {}) {
-    let response = await fetch(primaryUrl);
-    if (response.status === 404) {
-      response = await fetch(fallbackUrl);
-    }
-
-    if (!response.ok) {
-      if (optional) {
-        return null;
-      }
-
-      throw new Error(`HTTP ${response.status}`);
-    }
-
-    return response.json();
   }
 
   bindTooltipEvents() {
@@ -714,6 +719,8 @@ class StravaWidget extends HTMLElement {
       this.openPhotoLightbox(activityPhotos(activity), Number(photoButton.dataset.openPhoto));
     });
 
+    this.listeners = new AbortController();
+    const { signal } = this.listeners;
     document.addEventListener("click", (event) => {
       if (!this.pinnedDate) {
         return;
@@ -724,7 +731,7 @@ class StravaWidget extends HTMLElement {
       }
 
       this.hideTooltip();
-    });
+    }, { signal });
 
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
@@ -734,7 +741,12 @@ class StravaWidget extends HTMLElement {
           this.hideTooltip();
         }
       }
-    });
+    }, { signal });
+  }
+
+  disconnectedCallback() {
+    this.listeners?.abort();
+    this.clearTooltipMaps();
   }
 
   showTooltip(cell, pinned) {
@@ -885,4 +897,5 @@ class StravaWidget extends HTMLElement {
   }
 }
 
+customElements.define("strava-year", StravaYear);
 customElements.define("strava-widget", StravaWidget);
